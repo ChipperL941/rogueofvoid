@@ -149,6 +149,12 @@ p{color:var(--muted);line-height:1.5;margin:6px 0}
 @keyframes reelHitPop{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}
 /* Stylish Paytable Rewards */
 .slots-odds{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:14px;font-size:8px;color:#ead9b8;text-align:center;position:relative}
+
+.r-ico{display:inline-flex;align-items:center;justify-content:center;line-height:1}
+.r-ico svg.slot-ico{width:34px;height:34px;shape-rendering:crispEdges;display:block}
+.sr-ico{display:inline-flex;align-items:center;justify-content:center}
+.sr-ico svg.slot-ico{width:22px;height:22px;shape-rendering:crispEdges;display:block}
+.slots-result svg.slot-ico,.slot-res svg.slot-ico,#slotsResult svg.slot-ico{width:20px;height:20px;vertical-align:middle;shape-rendering:crispEdges;display:inline-block;margin-right:4px}
 .slot-reward-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 5px;border-radius:4px;background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(10,6,18,.92));border:1.5px solid var(--rc,#5a4020);box-shadow:0 3px 10px #0008,inset 0 1px 0 rgba(255,255,255,.12);transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease;cursor:default}
 .slot-reward-tile:hover{transform:translateY(-2px);box-shadow:0 6px 16px #000a,0 0 14px var(--rc,#ffae0066)}
 .slot-reward-tile .sr-ico{font-size:16px;line-height:1;filter:drop-shadow(0 0 5px var(--rc,#000))}
@@ -731,7 +737,7 @@ body.enc-open .mini-book-btn{opacity:0!important;visibility:hidden!important;poi
   <canvas id="healFxCanvas"></canvas>
 </div>
 <div id="recordBgRays"></div>
-<div id="verTag">value.version:0.1.4.7</div>
+<div id="verTag">value.version:0.1.4.9</div>
 <div id="wrap">
   <div id="top" class="hidden">
     <div class="hud-group" style="gap:18px">
@@ -3497,15 +3503,125 @@ function updateAndDrawBgSky(dt){
     return;
   }
   if(biome==='storm'){
-    const flash=(Math.sin(timeNow*11)*Math.sin(timeNow*2.7)>0.96);
-    bgCtx.fillStyle=flash?'#4a5c78':'#08101c';bgCtx.fillRect(0,0,skyW,skyH);
-    bgCtx.strokeStyle='#9ad4ffaa';bgCtx.lineWidth=1.5;
-    bgCtx.beginPath();
-    for(let i=0;i<130;i++){
-      const rx=((i*139+timeNow*420)%skyW),ry=((i*97+timeNow*680)%skyH);
-      bgCtx.moveTo(rx,ry);bgCtx.lineTo(rx-10,ry+22);
+    // Initialize smooth, epilepsy-safe storm background FX state on bgCanvas
+    const sfx=window.__stormBgFx||(window.__stormBgFx={cd:2.6,flash:0,fx:0.25,fy:0.15,bolts:[]});
+    sfx.cd-=dt;
+    if(sfx.cd<=0){
+      sfx.cd=4.2+Math.random()*3.8;
+      // Pick left or right sky area (usually visible outside the centered arena)
+      const side=Math.random()<0.5?(0.06+Math.random()*0.20):(0.74+Math.random()*0.20);
+      const bx0=skyW*side;
+      const pts=[{x:bx0,y:-10}];
+      let cx=bx0,cy=-10;
+      const segs=10;
+      const endY=skyH*(0.62+Math.random()*0.34);
+      for(let s=1;s<=segs;s++){
+        cx+=(Math.random()-0.5)*56;
+        cy=endY*(s/segs);
+        pts.push({x:cx,y:cy});
+      }
+      // Optional 1-2 short side branches
+      const branches=[];
+      const bCount=1+(Math.random()<0.55?1:0);
+      for(let b=0;b<bCount;b++){
+        const idx=2+Math.floor(Math.random()*(segs-4));
+        const root=pts[idx];
+        const bp=[{x:root.x,y:root.y}];
+        let brx=root.x,bry=root.y;
+        const dir=Math.random()<0.5?-1:1;
+        for(let k=1;k<=3;k++){
+          brx+=dir*(16+Math.random()*24);
+          bry+=26+Math.random()*34;
+          bp.push({x:brx,y:bry});
+        }
+        branches.push(bp);
+      }
+      sfx.bolts.push({pts,branches,life:0.46,max:0.46});
+      sfx.flash=0.19; // Soft, gentle atmospheric glow (no harsh white strobe)
+      sfx.fx=side;sfx.fy=0.16;
     }
-    bgCtx.stroke();
+    sfx.flash=Math.max(0,sfx.flash-dt*0.32);
+    // Deep moody storm sky gradient
+    const sg=bgCtx.createLinearGradient(0,0,0,skyH);
+    sg.addColorStop(0,'#050a14');
+    sg.addColorStop(0.5,'#0a1526');
+    sg.addColorStop(1,'#060d18');
+    bgCtx.fillStyle=sg;
+    bgCtx.fillRect(0,0,skyW,skyH);
+    // Soft drifting storm cloud silhouettes
+    bgCtx.save();
+    for(let c=0;c<7;c++){
+      const cw=skyW*(0.24+(c%3)*0.09);
+      const ch=skyH*(0.16+(c%2)*0.07);
+      const cx=((c*293+timeNow*(8+(c%3)*3))%(skyW+cw))-cw*0.5;
+      const cy=skyH*(0.06+(c%3)*0.08);
+      const cg=bgCtx.createRadialGradient(cx,cy,10,cx,cy,cw*0.5);
+      cg.addColorStop(0,'rgba(26,46,78,0.22)');
+      cg.addColorStop(1,'rgba(6,12,24,0)');
+      bgCtx.fillStyle=cg;
+      bgCtx.beginPath();bgCtx.ellipse(cx,cy,cw*0.5,ch*0.5,0,0,Math.PI*2);bgCtx.fill();
+    }
+    bgCtx.restore();
+    // Gentle soft sky glow behind active lightning bolt
+    if(sfx.flash>0.005){
+      const fg=bgCtx.createRadialGradient(skyW*sfx.fx,skyH*sfx.fy,10,skyW*sfx.fx,skyH*sfx.fy,skyW*0.55);
+      fg.addColorStop(0,`rgba(145,215,255,${(sfx.flash*0.85).toFixed(3)})`);
+      fg.addColorStop(0.5,`rgba(95,160,235,${(sfx.flash*0.35).toFixed(3)})`);
+      fg.addColorStop(1,'rgba(0,0,0,0)');
+      bgCtx.fillStyle=fg;
+      bgCtx.fillRect(0,0,skyW,skyH);
+    }
+    // Render background lightning bolts
+    bgCtx.save();
+    bgCtx.lineJoin='round';bgCtx.lineCap='round';
+    for(let i=sfx.bolts.length-1;i>=0;i--){
+      const bl=sfx.bolts[i];
+      bl.life-=dt;
+      if(bl.life<=0){sfx.bolts.splice(i,1);continue;}
+      const a=Math.pow(bl.life/bl.max,1.4);
+      const strokePath=(pts,lw,col)=>{
+        bgCtx.beginPath();bgCtx.moveTo(pts[0].x,pts[0].y);
+        for(let k=1;k<pts.length;k++)bgCtx.lineTo(pts[k].x,pts[k].y);
+        bgCtx.lineWidth=lw;bgCtx.strokeStyle=col;bgCtx.stroke();
+      };
+      strokePath(bl.pts,10,`rgba(76,196,255,${(a*0.26).toFixed(3)})`);
+      strokePath(bl.pts,4,`rgba(130,224,255,${(a*0.55).toFixed(3)})`);
+      strokePath(bl.pts,1.6,`rgba(232,248,255,${(a*0.92).toFixed(3)})`);
+      for(const bp of bl.branches){
+        strokePath(bp,5,`rgba(76,196,255,${(a*0.20).toFixed(3)})`);
+        strokePath(bp,1.3,`rgba(210,242,255,${(a*0.65).toFixed(3)})`);
+      }
+    }
+    bgCtx.restore();
+    // Layered parallax rain (3 depths, slanted along exact velocity vector)
+    const layers=[
+      {n:70,vx:-95,vy:430,len:0.032,lw:1,col:'rgba(140,200,255,0.16)'},
+      {n:65,vx:-145,vy:650,len:0.036,lw:1.3,col:'rgba(165,222,255,0.28)'},
+      {n:38,vx:-205,vy:890,len:0.042,lw:1.7,col:'rgba(195,238,255,0.40)'}
+    ];
+    bgCtx.save();
+    bgCtx.lineCap='round';
+    for(let li=0;li<layers.length;li++){
+      const L=layers[li];
+      bgCtx.strokeStyle=L.col;
+      bgCtx.lineWidth=L.lw;
+      bgCtx.beginPath();
+      for(let i=0;i<L.n;i++){
+        const seed=i*173.7+li*491.3;
+        const rx=(((seed*13.7+timeNow*L.vx)%(skyW+140))+(skyW+140))%(skyW+140)-70;
+        const ry=(((seed*7.9+timeNow*L.vy)%(skyH+120))+(skyH+120))%(skyH+120)-60;
+        bgCtx.moveTo(rx,ry);
+        bgCtx.lineTo(rx+L.vx*L.len,ry+L.vy*L.len);
+      }
+      bgCtx.stroke();
+    }
+    bgCtx.restore();
+    // Subtle dark atmospheric mist near bottom
+    const mist=bgCtx.createLinearGradient(0,skyH*0.72,0,skyH);
+    mist.addColorStop(0,'rgba(12,26,48,0)');
+    mist.addColorStop(1,'rgba(36,74,118,0.18)');
+    bgCtx.fillStyle=mist;
+    bgCtx.fillRect(0,skyH*0.72,skyW,skyH*0.28);
     return;
   }
   if(biome==='core'){
@@ -3700,7 +3816,7 @@ function reset(){
     x:W/2,y:H/2,r:11,hp:100,maxHp:100,speed:195,damage:23,range:135,rate:0.56,
     silver:0,shotSpeed:370,shotSize:4.5,crit:0.10,critMult:2.0,pierce:0,multishot:0,leech:0,wisps:0,medBonus:0,
     dash:0,dashCd:0,dashMax:3.4,dashPower:900,dashSpark:0,dashInvulnBonus:0,
-    invuln:0,slow:0,hurtFlash:0,hurtJolt:0,dashReadyFlash:0,facing:1,moving:false,walkTimer:0,gunFire:0,gunRecoil:0,
+    invuln:0,slow:0,burn:0,burnTick:0,hurtFlash:0,hurtJolt:0,dashReadyFlash:0,facing:1,moving:false,walkTimer:0,gunFire:0,gunRecoil:0,
     fire:0,lightning:0,ice:0,poison:0,arcane:0,earth:0,shotCount:0,
     chainDash:0,companionLv:0,hasShieldOrb:false,shieldActive:false,gravityLv:0
   };
@@ -4014,6 +4130,27 @@ function placeFissure(s,px,py){
   }
   s.x=bestX;s.y=bestY;s.age=0;s.ignited=false;s.closing=false;
 }
+function placeLightningTrap(s,px,py){
+  s.r=42+Math.random()*8;
+  // Bias somewhat near player so it stays active & dodgeable
+  let tx=AW/2,ty=AH/2;
+  for(let tries=0;tries<40;tries++){
+    const a=Math.random()*Math.PI*2;
+    const d=50+Math.random()*(tries>20?260:170);
+    const cx=Math.max(108,Math.min(AW-108,px+Math.cos(a)*d));
+    const cy=Math.max(108,Math.min(AH-108,py+Math.sin(a)*d));
+    if(tries<25&&spikes.some(o=>o!==s&&o.type===7&&Math.hypot(o.x-cx,o.y-cy)<s.r*2.4))continue;
+    tx=cx;ty=cy;break;
+  }
+  s.x=tx;s.y=ty;
+  s.charge=0;
+  s.chargeTime=isStormBiome()?1.35:1.65;
+  s.struck=false;
+  s.strikeT=0;
+  s.cooldown=0;
+  s.boltPts=null;
+  s.phase=Math.random()*6.28;
+}
 function placeCircle(s,px,py,fixedR){
   s.r=fixedR||(s.type===2?42+Math.random()*28:s.type===4?36:36);
   const pad=20;
@@ -4041,11 +4178,12 @@ function makeSpikes(spikesOnly=false){
   if(wave>=4)pool.push(1);
   if(wave>=5)pool.push(5); // Laser beam
   if(wave>=6)pool.push(6); // Lava/Poison fissure
+  if(wave>=7)pool.push(7); // Lightning strike trap
   const n=Math.min(4+wave,wave>10?20:14);
   const vxReserve=(wave>10)?(wave%5===0?3:2):((wave%5===0)?(wave>=10?2:1):0);
   for(let i=vxReserve;i<n;i++){
     const type=pool[i%pool.length];
-    if(type===2||type===1||type===5||type===6){
+    if(type===2||type===1||type===5||type===6||type===7){
       continue;
     }
     const g=getArenaGrid(wave);
@@ -4074,6 +4212,7 @@ function spawnNonSpikeTraps(){
   if(wave>=4)pool.push(1);
   if(wave>=5)pool.push(5);
   if(wave>=6)pool.push(6);
+  if(wave>=7)pool.push(7);
   const n=Math.min(4+wave,wave>10?20:14);
   const vxReserve=(wave>10)?(isBossWave?3:2):(isBossWave?(wave>=10?2:1):0);
   if(vxReserve>0){
@@ -4086,6 +4225,7 @@ function spawnNonSpikeTraps(){
   const maxStar=wave>10?2:1;
   const maxLaser=wave>10?2:1;
   const maxFiss=wave>10?3:2;
+  const maxBolt=isStormBiome()?3:(wave>10?2:1);
   for(let i=vxReserve;i<n;i++){
     const type=pool[i%pool.length];
     if(type===2||type===1){
@@ -4105,6 +4245,11 @@ function spawnNonSpikeTraps(){
       const fs={type:6,x:0,y:0,len:105+Math.random()*55,w:19,horiz,isLava,tick:0,life:7.5+Math.random()*3,age:0,phase:Math.random()*6};
       placeFissure(fs,player.x,player.y);
       spikes.push(fs);
+    }else if(type===7){
+      if(spikes.filter(o=>o.type===7).length>=maxBolt)continue;
+      const ls={type:7};placeLightningTrap(ls,player.x,player.y);
+      ls.cooldown=Math.random()*0.9;
+      spikes.push(ls);
     }
   }
   // Guarantee full multi-trap caps on waves > 10 when pool allows
@@ -4124,6 +4269,11 @@ function spawnNonSpikeTraps(){
       const fs={type:6,x:0,y:0,len:105+Math.random()*55,w:19,horiz:Math.random()<0.5,isLava,tick:0,life:7.5+Math.random()*3,age:0,phase:Math.random()*6};
       placeFissure(fs,player.x,player.y);
       spikes.push(fs);
+    }
+    while(spikes.filter(o=>o.type===7).length<maxBolt){
+      const ls={type:7};placeLightningTrap(ls,player.x,player.y);
+      ls.cooldown=0.6+Math.random()*1.4;
+      spikes.push(ls);
     }
   }
 }
@@ -4588,14 +4738,14 @@ let shopSlotsLeft=4,slotSpinning=false,slotFreeRespin=false,slotFxRaf=0,slotFxPa
 const SLOT_CELL_H=112;
 // Weighted outcomes: higher in list = higher chance; -30 === Respin; -50 very small
 const SLOT_OUTCOMES=[
-  {id:'m10',weight:30,ico:'💸',col:'#ff7a7a',silver:-10},
-  {id:'m20',weight:22,ico:'🪙',col:'#ff5959',silver:-20},
-  {id:'p5', weight:16,ico:'😆',col:'#6dff9e',silver:5,sound:'laugh'},
-  {id:'m30',weight:10,ico:'💀',col:'#ff3b5c',silver:-30},
-  {id:'rs', weight:10,ico:'🔄',col:'#7ce8ff',respin:true},
-  {id:'m40',weight:6, ico:'🔥',col:'#ff2e4c',silver:-40},
-  {id:'jp', weight:5, ico:'👑',col:'#ffe066',jackpot:true},
-  {id:'m50',weight:1, ico:'😭',col:'#ff1744',silver:-50,sound:'cry'}
+  {id:'m10',weight:30,ico:'<svg class="slot-ico" viewBox="0 0 16 16" aria-hidden="true"><path fill="#260c14" d="M1 4h4v1h1v1h4V5h1V4h4v3h-1v2h-1v1h-2v2H5v-2H3V9H2V7H1z"/><path fill="#f5e6ef" d="M2 5h2v1h1v1H2zm10 0h2v2h-3V6h1zM3 7h2v1H3zm8 0h2v1h-2z"/><path fill="#ff7a8a" d="M5 4h6v1h1v5h-1v1H5v-1H4V5h1z"/><path fill="#c7d8f0" d="M6 5h4v1h1v4h-1v1H6v-1H5V6h1z"/><path fill="#eef6ff" d="M6 5h3v1H6zm-1 1h1v3H5z"/><rect x="7" y="6" width="2" height="4" fill="#6f89ab"/><rect x="7" y="6" width="1" height="3" fill="#fff"/></svg>',col:'#ff7a7a',silver:-10},
+  {id:'m20',weight:22,ico:'<svg class="slot-ico" viewBox="0 0 16 16" aria-hidden="true"><path fill="#240b12" d="M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2z"/><path fill="#9eb4cf" d="M5 2h6v1h2v2h1v6h-1v2h-2v1H5v-1H3v-2H2V5h1V3h2z"/><path fill="#d2e2f7" d="M5 3h6v1h1v1h1v6h-1v1h-1v1H5v-1H4v-1H3V5h1V4h1z"/><path fill="#eef6ff" d="M5 3h4v1H5zm-1 1h2v2H4z"/><path fill="#ff3b5c" d="M9 2h1v3H9V6H8v2H7v1H6v2H5v2h1v-2h1V9h1V8h1V6h1V4h1z"/><path fill="#240b12" d="M9 3h1v2H9v1H8v2H7v1H6v2H5v1h1v-1h1V9h1V8h1V6h1V4z"/></svg>',col:'#ff5959',silver:-20},
+  {id:'p5', weight:16,ico:'<svg class="slot-ico" viewBox="0 0 16 16" aria-hidden="true"><path fill="#082414" d="M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2z"/><path fill="#28c76f" d="M5 2h6v1h2v2h1v6h-1v2h-2v1H5v-1H3v-2H2V5h1V3h2z"/><path fill="#6dff9e" d="M5 3h6v1h1v1h1v6h-1v1h-1v1H5v-1H4v-1H3V5h1V4h1z"/><path fill="#c8ffe0" d="M5 3h4v1H5zm-1 1h2v2H4z"/><path fill="#082414" d="M4 6h1v1h1v1H5V7H4zm6 1h1V6h1v1h-1v1h-1zM5 9h6v2h-1v1H6v-1H5z"/><rect x="6" y="10" width="4" height="1" fill="#fff"/></svg>',col:'#6dff9e',silver:5,sound:'laugh'},
+  {id:'m30',weight:10,ico:'<svg class="slot-ico" viewBox="0 0 16 16" aria-hidden="true"><path fill="#260812" d="M4 2h8v1h1v1h1v6h-1v1h-1v3H4v-3H3v-1H2V4h1V3h1z"/><path fill="#ffe0e6" d="M4 3h8v1h1v5h-1v1h-1v2H5v-2H4V9H3V4h1z"/><path fill="#f0a8b8" d="M3 8h1v1h1v2H4v-1H3zm9 0h1v1h-1v1h-1V9h1z"/><rect x="5" y="5" width="2" height="3" fill="#ff2e55"/><rect x="9" y="5" width="2" height="3" fill="#ff2e55"/><rect x="5" y="5" width="1" height="1" fill="#fff"/><rect x="9" y="5" width="1" height="1" fill="#fff"/><rect x="7" y="8" width="2" height="1" fill="#421122"/><rect x="6" y="11" width="1" height="2" fill="#260812"/><rect x="9" y="11" width="1" height="2" fill="#260812"/></svg>',col:'#ff3b5c',silver:-30},
+  {id:'rs', weight:10,ico:'<svg class="slot-ico" viewBox="0 0 16 16" aria-hidden="true"><path fill="#072233" d="M5 1h6v1h2v1h1v3h-4V5H6v1H4v2H1V5h1V3h1V2h2zm-3 8h4v2h4v-1h2V8h3v3h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V9z"/><path fill="#38d4ff" d="M5 2h6v1h2v2h-1v1h-1V5H5v1H3V5h1V3h1zm0 11h6v-1h2v-2h-1V9h-1v1H5V9H3v2h1v1h1z"/><path fill="#aef2ff" d="M5 2h4v1H5zm6 1h2v1h-2zM3 11h2v1H3zm8 1h2v1h-2z"/><path fill="#38d4ff" d="M11 3h3v3h-1V5h-2zm-9 7h3v1H3v1H2z"/><rect x="12" y="4" width="1" height="1" fill="#fff"/><rect x="3" y="10" width="1" height="1" fill="#fff"/></svg>',col:'#7ce8ff',respin:true},
+  {id:'m40',weight:6, ico:'<svg class="slot-ico" viewBox="0 0 16 16" aria-hidden="true"><path fill="#290710" d="M7 1h2v2h1v1h1v1h1v1h1v2h1v3h-1v2h-1v1h-2v1H6v-1H4v-1H3v-2H2V8h1V6h1V5h1V4h1V3h1z"/><path fill="#ff2e4c" d="M7 2h1v2h1v1h2v1h1v2h1v3h-1v2h-2v1H6v-1H4v-2H3V8h1V6h1V5h2z"/><path fill="#ff8c2e" d="M7 5h1v1h1v1h1v1h1v3h-1v2H6v-2H5V8h1V7h1z"/><path fill="#ffe866" d="M7 8h2v1h1v3H6V9h1z"/><rect x="7" y="10" width="2" height="2" fill="#fff8d6"/></svg>',col:'#ff2e4c',silver:-40},
+  {id:'jp', weight:5, ico:'<svg class="slot-ico" viewBox="0 0 16 16" aria-hidden="true"><path fill="#331e00" d="M1 4h2v1h1v1h1V4h1V2h4v2h1v2h1V5h1V4h2v9h-1v1H2v-1H1z"/><path fill="#f5b82e" d="M2 5h1v2h3V4h1V3h2v1h1v3h3V5h1v6H2z"/><path fill="#ffe680" d="M2 5h1v1H2zm5-2h2v1H7zm6 2h1v1h-1zM2 7h12v1H2z"/><path fill="#d48c14" d="M2 11h12v2H2z"/><rect x="7" y="9" width="2" height="2" fill="#ff2e6a"/><rect x="4" y="9" width="2" height="2" fill="#4dff9e"/><rect x="10" y="9" width="2" height="2" fill="#4fd8ff"/><rect x="7" y="9" width="1" height="1" fill="#fff"/><rect x="4" y="9" width="1" height="1" fill="#fff"/><rect x="10" y="9" width="1" height="1" fill="#fff"/></svg>',col:'#ffe066',jackpot:true},
+  {id:'m50',weight:1, ico:'<svg class="slot-ico" viewBox="0 0 16 16" aria-hidden="true"><path fill="#2b0712" d="M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2z"/><path fill="#d91e41" d="M5 2h6v1h2v2h1v6h-1v2h-2v1H5v-1H3v-2H2V5h1V3h2z"/><path fill="#ff4567" d="M5 3h6v1h1v1h1v6h-1v1h-1v1H5v-1H4v-1H3V5h1V4h1z"/><path fill="#ff9eb0" d="M5 3h4v1H5z"/><rect x="4" y="6" width="3" height="1" fill="#2b0712"/><rect x="9" y="6" width="3" height="1" fill="#2b0712"/><path fill="#5cd8ff" d="M4 7h2v5H4zm6 0h2v5h-2z"/><path fill="#d8f6ff" d="M4 7h1v2H4zm6 0h1v2h-1z"/><path fill="#2b0712" d="M6 10h4v2H6z"/><rect x="7" y="10" width="2" height="1" fill="#fff"/></svg>',col:'#ff1744',silver:-50,sound:'cry'}
 ];
 function pickSlotOutcome(){
   const total=SLOT_OUTCOMES.reduce((s,o)=>s+o.weight,0);
@@ -4847,7 +4997,8 @@ const ENC_DATA={
         {ico:'⚫',name:'Чёрная дыра',sub:'Боссы; с 11+ каждую волну',desc:'Затягивает игрока внутрь и наносит урон. После 10-й волны появляется на каждой волне.',tags:['Гравитация','Воронка']},
         {ico:'🔦',name:'Лазерный луч',sub:'С 5 волны',desc:'Две турели на стенах: сначала показывают сходящуюся линию зарядки, затем выстреливают плазменным лучом через всю арену.',tags:['Телеграф','Луч']},
         {ico:'🔥',name:'Лавовая трещина',sub:'С 6 волны (кроме зимы)',desc:'Раскалённый разлом с пузырями, обжигает при нахождении внутри. Не появляется на снежной арене (6–10 волны).',tags:['Период. урон','Не зимой']},
-        {ico:'☠️',name:'Ядовитая трещина',sub:'С 6 волны',desc:'Токсичный разлом с паром и пузырьками. Появляется и на зимних волнах вместо лавовой.',tags:['Яд','Период. урон']}
+        {ico:'☠️',name:'Ядовитая трещина',sub:'С 6 волны',desc:'Токсичный разлом с паром и пузырьками. Появляется и на зимних волнах вместо лавовой.',tags:['Яд','Период. урон']},
+        {ico:'⚡',name:'Молния',sub:'С 7 волны (чаще в буре)',desc:'На земле появляется кружок, который заполняется и затем туда бьёт молния. При попадании поджигает игрока.',tags:['Телеграф','Поджог']}
       ],
       arenas:[
         {ico:'🌌',name:'Арена Бездны',sub:'Волны 1–5',desc:'Классическая каменная арена в пустоте со звёздным небом вокруг. После 10-й волны любая арена увеличивается в 1.7 раза!',tags:['Старт','1× размер']},
@@ -4886,7 +5037,8 @@ const ENC_DATA={
         {ico:'⚫',name:'Чорна діра',sub:'Боси; 11+ щохвилі',desc:'Затягує гравця всередину. Після 10 хвилі — кожну хвилю.',tags:['Гравітація']},
         {ico:'🔦',name:'Лазерний промінь',sub:'З 5 хвилі',desc:'Заряджається з обох стін і стріляє плазмовим променем.',tags:['Телеграф','Промінь']},
         {ico:'🔥',name:'Лавова тріщина',sub:'З 6 хвилі (не взимку)',desc:'Обпалює всередині. Не з’являється на сніжній арені.',tags:['Лава']},
-        {ico:'☠️',name:'Отруйна тріщина',sub:'З 6 хвилі',desc:'Токсичний розлом із бульбашками та парою.',tags:['Отрута']}
+        {ico:'☠️',name:'Отруйна тріщина',sub:'З 6 хвилі',desc:'Токсичний розлом із бульбашками та парою.',tags:['Отрута']},
+        {ico:'⚡',name:'Блискавка',sub:'З 7 хвилі (частіше в бурі)',desc:'На землі з’являється кружечок, що заповнюється, і потім туди б’є блискавка. При влучанні підпалює гравця.',tags:['Телеграф','Підпал']}
       ],
       arenas:[
         {ico:'🌌',name:'Арена Безодні',sub:'Хвилі 1–5',desc:'Класична кам’яна арена в пустоті.',tags:['Старт']},
@@ -4925,7 +5077,8 @@ const ENC_DATA={
         {ico:'⚫',name:'Black Hole',sub:'Boss; Wave 11+ every wave',desc:'Pulls you in and damages you. Every wave after Wave 10.',tags:['Gravity']},
         {ico:'🔦',name:'Laser Beam',sub:'Wave 5+',desc:'Wall turrets charge up a converging rail, then fire a plasma beam.',tags:['Telegraph','Beam']},
         {ico:'🔥',name:'Lava Fissure',sub:'Wave 6+ (no snow)',desc:'Burns inside the crack. Disabled on Snow waves (6–10).',tags:['Lava']},
-        {ico:'☠️',name:'Poison Fissure',sub:'Wave 6+',desc:'Toxic bubbling crack with vapor. Spawns in snow too.',tags:['Poison']}
+        {ico:'☠️',name:'Poison Fissure',sub:'Wave 6+',desc:'Toxic bubbling crack with vapor. Spawns in snow too.',tags:['Poison']},
+        {ico:'⚡',name:'Lightning Strike',sub:'Wave 7+ (more in storm)',desc:'A circle appears and fills up before a bolt strikes. Hitting the player sets them on fire.',tags:['Telegraph','Burn']}
       ],
       arenas:[
         {ico:'🌌',name:'Void Arena',sub:'Waves 1–5',desc:'Classic stone arena in the starlit void.',tags:['Start']},
@@ -5059,6 +5212,15 @@ function drawEncSprite(cv,kind){
     x.fillStyle=isL?'#ffd24c':'#baff80';x.beginPath();x.arc(16,19,2.5,0,Math.PI*2);x.arc(28,22,2,0,Math.PI*2);x.fill();
     return true;
   }
+  if(kind==='trap_lightning'){
+    x.fillStyle='rgba(78,196,255,0.22)';x.beginPath();x.arc(21,29,11,0,Math.PI*2);x.fill();
+    x.strokeStyle='#62caff';x.lineWidth=2;x.beginPath();x.arc(21,29,11,0,Math.PI*2);x.stroke();
+    x.fillStyle='rgba(255,180,75,0.4)';x.beginPath();x.arc(21,29,6.5,0,Math.PI*2);x.fill();
+    x.fillStyle='#ffe270';x.strokeStyle='#52c8ff';x.lineWidth=1.4;
+    x.beginPath();x.moveTo(23,4);x.lineTo(14,19);x.lineTo(20,19);x.lineTo(17,31);x.lineTo(29,15);x.lineTo(23,15);x.closePath();
+    x.fill();x.stroke();
+    return true;
+  }
   if(kind.startsWith('arena_')){
     const pal={
       arena_void:['#181028','#2a1d44','#9b6dff'],
@@ -5081,7 +5243,7 @@ function drawEncSprite(cv,kind){
 function guessEncKind(tab,idx){
   if(tab==='enemies')return ['basic','fast','heavy','ranged','shield','burst','splitter','summoner','ricochet'][idx]||'';
   if(tab==='bosses')return ['boss_warden','boss_overlord',''][idx]||'';
-  if(tab==='traps')return ['trap_spike','trap_frost','trap_star','trap_blackhole','trap_laser','trap_lava','trap_poison'][idx]||'';
+  if(tab==='traps')return ['trap_spike','trap_frost','trap_star','trap_blackhole','trap_laser','trap_lava','trap_poison','trap_lightning'][idx]||'';
   if(tab==='arenas')return ['arena_void','arena_snow','arena_ash','arena_acid','arena_storm','arena_core'][idx]||'';
   return '';
 }
@@ -5710,6 +5872,48 @@ function update(dt){
   }
   attackCd-=dt;player.invuln-=dt;
   player.slow=Math.max(0,player.slow-dt);
+  if(player.burn>0){
+    player.burn=Math.max(0,player.burn-dt);
+    player.burnTick=(player.burnTick||0)-dt;
+    if(Math.random()<dt*18){
+      particles.push({
+        x:player.x+(Math.random()-0.5)*16,
+        y:player.y+(Math.random()-0.5)*12-2,
+        vx:(Math.random()-0.5)*26,
+        vy:-28-Math.random()*38,
+        life:0.26+Math.random()*0.18,
+        max:0.44,
+        color:Math.random()<0.45?'#ffe270':(Math.random()<0.6?'#ff8b2c':'#ff4d1a'),
+        sz:2+Math.random()*2
+      });
+    }
+    if(player.burnTick<=0){
+      player.burnTick=0.45;
+      if(!(exCheats&&exCheats.god)){
+        const bd=Math.max(2,Math.round(3+wave*0.12));
+        player.hp=Math.max(0,player.hp-bd);
+        addText(player.x+(Math.random()-0.5)*10,player.y-24,`-${bd}`,'#ff9a3c',11,0.55);
+        burst(player.x,player.y,'#ff7722',5,0.7);
+        if(player.hp<=0){
+          state='over';syncExUI();
+          $('touchUI').classList.add('hidden');
+          $('over').classList.remove('hidden');
+          $('finalStats').textContent=I18N[lang].final(wave,kills);
+          AudioFX.updateVol();AudioFX.gameOver();
+          const isNewBest=(wave>best.wave||(wave===best.wave&&kills>best.kills));
+          best.lastWave=wave;
+          if(isNewBest){
+            best.wave=wave;best.kills=kills;
+            $('newBestBadge').textContent=I18N[lang].newBest;
+            $('newBestBadge').classList.remove('hidden');
+          }else{
+            $('newBestBadge').classList.add('hidden');
+          }
+          saveBest();updatePauseStats();
+        }
+      }
+    }
+  }
   player.hurtFlash=Math.max(0,player.hurtFlash-dt*2.4);
   player.hurtJolt=Math.max(0,player.hurtJolt-dt*5.5);
   player.gunFire=Math.max(0,player.gunFire-dt);
@@ -6000,6 +6204,54 @@ function update(dt){
         hurt(Math.round(s.isLava?11:8));
       }
       if(s.life<=0){placeFissure(s,player.x,player.y);s.life=7.5;}
+    }else if(s.type===7){
+      // Lightning Strike trap: circle fills up -> bolt strikes -> ignites player!
+      s.phase+=dt;
+      if(s.cooldown>0){
+        s.cooldown-=dt;
+        if(s.cooldown<=0)placeLightningTrap(s,player.x,player.y);
+      }else if(!s.struck){
+        s.charge+=dt/s.chargeTime;
+        if(Math.random()<dt*9){
+          const a=Math.random()*Math.PI*2;
+          const r=s.r*(0.85+Math.random()*0.25);
+          particles.push({x:s.x+Math.cos(a)*r,y:s.y+Math.sin(a)*r,vx:-Math.cos(a)*28,vy:-Math.sin(a)*28-14,life:0.2,max:0.2,color:'#8ce8ff',sz:2});
+        }
+        if(s.charge>=1){
+          s.struck=true;
+          s.strikeT=0.38;
+          // Build jagged bolt from sky down to target circle center
+          const pts=[{x:s.x+(Math.random()-0.5)*36,y:s.y-340}];
+          for(let k=1;k<8;k++){
+            pts.push({x:s.x+(Math.random()-0.5)*(34*(1-k/8)),y:s.y-340*(1-k/8)});
+          }
+          pts.push({x:s.x,y:s.y});
+          s.boltPts=pts;
+          shake=Math.max(shake,6);
+          AudioFX.lightning();
+          addRing(s.x,s.y,s.r+22,'#82e6ff',0.35,3.2);
+          addDecal(s.x,s.y,s.r*0.52,'scorch');
+          burst(s.x,s.y,'#c8f4ff',14,1.25);
+          burst(s.x,s.y,'#ff9a3c',6,0.9);
+          const d=Math.hypot(player.x-s.x,player.y-s.y);
+          if(d<s.r+player.r*0.6){
+            hurt(Math.round(12*getEnemyDmgMul(wave)*0.85));
+            if(!(exCheats&&exCheats.god)){
+              player.burn=Math.max(player.burn||0,3.2);
+              player.burnTick=0.45;
+              const bl=lang==='uk'?'ГОРИТЬ!':lang==='ru'?'ПОДОЖЖЁН!':'BURNING!';
+              addText(player.x,player.y-34,bl,'#ff9a3c',12,0.85);
+            }
+          }
+        }
+      }else{
+        s.strikeT-=dt;
+        if(s.strikeT<=0){
+          s.cooldown=1.6+Math.random()*1.4;
+          s.struck=false;
+          s.boltPts=null;
+        }
+      }
     }else{
       const cyc=Math.sin(s.phase*1.75);
       s.warn=cyc>-0.6&&cyc<=-0.2;
@@ -6931,6 +7183,56 @@ function draw(){
       }
       ctx.globalAlpha=1;
       ctx.restore();continue;
+    }else if(s.type===7){
+      if(s.cooldown>0)continue;
+      ctx.save();
+      if(!s.struck){
+        const p=Math.min(1,Math.max(0,s.charge));
+        const hot=p>0.78;
+        // Soft ground glow
+        const lg=ctx.createRadialGradient(s.x,s.y,2,s.x,s.y,s.r+10);
+        lg.addColorStop(0,hot?'rgba(255,190,85,0.22)':'rgba(82,196,255,0.16)');
+        lg.addColorStop(1,'rgba(0,0,0,0)');
+        ctx.fillStyle=lg;ctx.beginPath();ctx.arc(s.x,s.y,s.r+10,0,Math.PI*2);ctx.fill();
+        // Outer target ring
+        ctx.strokeStyle=hot?'#ffcf66':'#62caff';
+        ctx.lineWidth=hot?2.8:2;
+        ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.stroke();
+        // Filling inner circle telegraph
+        ctx.fillStyle=hot?'rgba(255,175,65,0.34)':'rgba(78,196,255,0.26)';
+        ctx.beginPath();ctx.arc(s.x,s.y,s.r*p,0,Math.PI*2);ctx.fill();
+        // Bright inner rim of fill
+        ctx.strokeStyle=hot?'rgba(255,235,160,0.88)':'rgba(160,235,255,0.75)';
+        ctx.lineWidth=1.6;
+        ctx.beginPath();ctx.arc(s.x,s.y,Math.max(2,s.r*p),0,Math.PI*2);ctx.stroke();
+        // Subtle dashed orbiting sparks on rim
+        for(let i=0;i<4;i++){
+          const a=s.phase*(2.2+p*3)+i*1.57;
+          ctx.fillStyle=hot?'#fff2b2':'#b8f0ff';
+          ctx.fillRect(Math.round(s.x+Math.cos(a)*s.r-1.5),Math.round(s.y+Math.sin(a)*s.r-1.5),3,3);
+        }
+      }else{
+        const a=Math.max(0,s.strikeT/0.38);
+        // Ground scorch/flash circle
+        ctx.fillStyle=`rgba(195,242,255,${(a*0.55).toFixed(2)})`;
+        ctx.beginPath();ctx.arc(s.x,s.y,s.r*(0.9+0.15*(1-a)),0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle=`rgba(255,180,75,${(a*0.8).toFixed(2)})`;
+        ctx.lineWidth=2.5;
+        ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.stroke();
+        // Jagged vertical lightning bolt
+        if(s.boltPts&&s.boltPts.length>1){
+          ctx.lineCap='round';ctx.lineJoin='round';
+          const drawP=(lw,col)=>{
+            ctx.beginPath();ctx.moveTo(s.boltPts[0].x,s.boltPts[0].y);
+            for(let k=1;k<s.boltPts.length;k++)ctx.lineTo(s.boltPts[k].x,s.boltPts[k].y);
+            ctx.lineWidth=lw;ctx.strokeStyle=col;ctx.stroke();
+          };
+          drawP(14,`rgba(70,190,255,${(a*0.32).toFixed(2)})`);
+          drawP(6,`rgba(160,235,255,${(a*0.75).toFixed(2)})`);
+          drawP(2.4,`rgba(255,255,255,${a.toFixed(2)})`);
+        }
+      }
+      ctx.restore();continue;
     }else{
       // Full-cell (48x48) refined pixel-art stone/ice spike grate snapped cleanly to tile grid
       const snow=isSnowBiome();
@@ -7177,6 +7479,22 @@ function draw(){
     ctx.beginPath();ctx.ellipse(0,17,12,5,0,0,Math.PI*2);ctx.fill();
     // Frost ring if slowed
     if(player.slow>0){ctx.strokeStyle='#7ee8ff88';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,4,18,0,Math.PI*2);ctx.stroke();}
+    // Fiery aura & rising tongues when burning
+    if(player.burn>0){
+      const bp=0.55+0.45*Math.sin(timeNow*18);
+      ctx.save();
+      ctx.strokeStyle=`rgba(255,140,40,${(0.55+bp*0.3).toFixed(2)})`;
+      ctx.lineWidth=2.5;
+      ctx.beginPath();ctx.arc(0,2,19+bp*2,0,Math.PI*2);ctx.stroke();
+      for(let fi=0;fi<4;fi++){
+        const fa=timeNow*6+fi*1.57;
+        const fx=Math.cos(fa)*12;
+        const fy=Math.sin(fa)*5-2-(Math.sin(timeNow*14+fi*2)*4+4);
+        ctx.fillStyle=fi%2===0?'#ff7b1c':'#ffe066';
+        ctx.fillRect(Math.round(fx-2),Math.round(fy-4),4,7);
+      }
+      ctx.restore();
+    }
     // Shield Orb bubble
     if(player.shieldActive){ctx.strokeStyle='#8ef6ff';ctx.lineWidth=2.5;ctx.shadowColor='#38c8ff';ctx.shadowBlur=12;ctx.beginPath();ctx.arc(0,2,23,0,Math.PI*2);ctx.stroke();ctx.shadowBlur=0;}
     ctx.globalAlpha=player.invuln>0?(Math.sin(timeNow*28)>0?0.45:0.85):1;
@@ -7491,8 +7809,10 @@ function draw(){
         ctx.strokeStyle='#0d290f';ctx.lineWidth=1.5;ctx.stroke();
       }
     }else if(winterBiome==='storm'){
-      // Electric storm squall with lightning bolts & diagonal rain
-      const boltFlash=(Math.sin(timeNow*28)>0.78||(elapsed>0.55&&elapsed<0.72)||(elapsed>0.92&&elapsed<1.06))?0.68:0;
+      // Electric storm squall with gentle lightning glow & diagonal rain (epilepsy-safe)
+      const pulse1=Math.max(0,1-Math.abs(elapsed-0.65)/0.32);
+      const pulse2=Math.max(0,1-Math.abs(elapsed-1.15)/0.32);
+      const boltFlash=Math.max(pulse1,pulse2)*0.22;
       ctx.fillStyle=`rgba(12,26,56,${Math.min(1,fadeA*0.96).toFixed(3)})`;
       ctx.fillRect(0,0,W,H);
       if(boltFlash>0){
